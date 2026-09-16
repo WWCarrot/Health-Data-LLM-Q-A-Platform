@@ -4,6 +4,8 @@ import java.time.LocalDate;
 
 public record DailyDashboardItem(
         LocalDate recordDate,
+        String dataSource,
+        String sourceDevice,
         Double sleepHours,
         Double deepSleepHours,
         Double lightSleepHours,
@@ -16,6 +18,9 @@ public record DailyDashboardItem(
         Integer maximumHeartRate,
         Double weightKg,
         Integer exerciseIntensity,
-        Integer exerciseMinutes
+        Integer exerciseMinutes,
+        Integer steps,
+        Integer activeMinutes,
+        Double caloriesKcal
 ) {
 }

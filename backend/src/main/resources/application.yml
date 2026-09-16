@@ -1,6 +1,15 @@
 spring:
   application:
     name: health-manager
+  config:
+    import:
+      - optional:file:./config/application-local.yml
+      - optional:file:./backend/config/application-local.yml
+  servlet:
+    multipart:
+      location: ${user.dir}/.runtime/upload-tmp
+      max-file-size: 10MB
+      max-request-size: 10MB
   jpa:
     database-platform: org.hibernate.community.dialect.SQLiteDialect
     hibernate:
@@ -10,7 +19,23 @@ spring:
   jackson:
     default-property-inclusion: non_null
 
+health:
+  demo:
+    enabled: true
+  ai:
+    enabled: false
+    provider: deepseek
+    base-url: ""
+    chat-completions-path: /chat/completions
+    api-key: ""
+    model: ""
+    timeout-seconds: 30
+    max-tokens: 800
+    temperature: 0.2
+
 server:
   port: 8080
+  tomcat:
+    basedir: ${user.dir}/.runtime/tomcat
   servlet:
     context-path: /api

@@ -1,0 +1,13 @@
+health:
+  demo:
+    enabled: true
+  ai:
+    enabled: true
+    provider: deepseek
+    base-url: "https://api.deepseek.com"
+    chat-completions-path: /chat/completions
+    api-key: "在这里填写 API Key"
+    model: "在这里填写模型名称"
+    timeout-seconds: 30
+    max-tokens: 800
+    temperature: 0.2
