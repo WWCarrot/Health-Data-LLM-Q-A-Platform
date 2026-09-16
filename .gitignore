@@ -1,0 +1,18 @@
+backend/target/
+frontend/node_modules/
+frontend/dist/
+data/
+backend/server.log
+backend/server-error.log
+frontend/vite.log
+frontend/vite-error.log
+.idea/
+*.iml
+
+# Project-local caches, runtime files, and secrets
+.m2/
+.npm-cache/
+.runtime/
+backend/.runtime/
+backend/config/application-local.yml
+*.log
