@@ -297,6 +297,13 @@ onBeforeUnmount(() => {
     </header>
 
     <section v-loading="loading" class="content-wrap">
+      <section class="section-heading overview-heading" aria-label="概览说明">
+        <div>
+          <p class="eyebrow">健康总览</p>
+          <h2>先看今天的状态，再决定下一步</h2>
+        </div>
+        <span class="section-context">最近记录 {{ formatLongDate(today?.recordDate) }} · {{ sourceLabel }}</span>
+      </section>
       <section class="overview" aria-label="今日概览">
         <article class="metric-card sleep">
           <span class="metric-label">昨夜睡眠</span>
@@ -344,11 +351,6 @@ onBeforeUnmount(() => {
           </el-form-item>
           <el-button type="primary" native-type="submit" :loading="saving" class="save-button">保存记录</el-button>
         </el-form>
-      </section>
-
-      <section class="tools-grid">
-        <AiConsultantPanel :days="14" />
-        <WearableImportPanel @imported="loadDashboard" />
       </section>
 
       <section class="workspace">
@@ -443,6 +445,20 @@ onBeforeUnmount(() => {
             <p v-if="dashboard.warning" class="suggestion">{{ dashboard.warning.suggestion }}</p>
           </section>
         </aside>
+      </section>
+
+      <section class="tools-section" aria-label="智能与数据工具">
+        <div class="section-heading tools-heading">
+          <div>
+            <p class="eyebrow">智能与数据</p>
+            <h2>让健康记录更有价值</h2>
+          </div>
+          <span class="section-context">AI 不保存问答历史 · 导入后不长期保存原始文件</span>
+        </div>
+        <div class="tools-grid">
+          <AiConsultantPanel :days="14" />
+          <WearableImportPanel @imported="loadDashboard" />
+        </div>
       </section>
     </section>
   </main>
