@@ -48,7 +48,7 @@ async function handleFileChange(event) {
     <div class="panel-title">
       <div>
         <p class="eyebrow">数据接入</p>
-        <h2><Document /> 导入手环文件</h2>
+        <h2><Document /><span>导入手环文件</span></h2>
       </div>
       <el-tag type="info" effect="plain">CSV / JSON</el-tag>
     </div>

@@ -42,7 +42,7 @@ async function ask(preset) {
     <div class="panel-title">
       <div>
         <p class="eyebrow">智能顾问</p>
-        <h2><ChatDotRound /> 基于健康记录咨询</h2>
+        <h2><ChatDotRound /><span>基于健康记录咨询</span></h2>
       </div>
       <el-tag type="success" effect="plain">单轮咨询</el-tag>
     </div>

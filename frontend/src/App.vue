@@ -162,7 +162,7 @@ function initCharts() {
   trendChart.setOption({
     color: ['#268a7c', '#e56b4f', '#e6a23c'],
     tooltip: { trigger: 'axis', backgroundColor: '#1f2d2c', borderWidth: 0, textStyle: { color: '#ffffff' } },
-    legend: { top: 8, right: 12, itemWidth: 12, textStyle: { color: '#536460' } },
+    legend: { type: 'scroll', top: 8, left: 12, right: 12, itemWidth: 12, itemGap: 10, textStyle: { color: '#536460', fontSize: 11 } },
     grid: { left: 42, right: 92, top: 48, bottom: 32 },
     xAxis: { type: 'category', data: dates, boundaryGap: false, axisLine: { lineStyle: { color: '#d9e2df' } }, axisLabel: { color: '#70807c' } },
     yAxis: [
@@ -198,7 +198,7 @@ function initCharts() {
   detailChart.setOption({
     color: ['#4b7bec', '#52b788', '#aa80e8', '#f4a261'],
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    legend: { top: 8, right: 12, itemWidth: 12, textStyle: { color: '#536460' } },
+    legend: { type: 'scroll', top: 8, left: 12, right: 12, itemWidth: 12, itemGap: 10, textStyle: { color: '#536460', fontSize: 11 } },
     grid: { left: 42, right: 42, top: 48, bottom: 32 },
     xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#d9e2df' } }, axisLabel: { color: '#70807c' } },
     yAxis: { type: 'value', name: '小时', splitLine: { lineStyle: { color: '#edf1ef' } }, axisLabel: { color: '#70807c' }, nameTextStyle: { color: '#70807c' } },
@@ -338,16 +338,25 @@ onBeforeUnmount(() => {
             <el-date-picker v-model="form.recordDate" type="date" value-format="" :clearable="false" />
           </el-form-item>
           <el-form-item label="体重">
-            <el-input-number v-model="form.weightKg" :min="25" :max="300" :precision="1" :step="0.1" controls-position="right" />
-            <span class="form-unit">kg</span>
+            <div class="field-with-unit">
+              <el-input-number v-model="form.weightKg" :min="25" :max="300" :precision="1" :step="0.1" controls-position="right" />
+              <span class="form-unit">kg</span>
+            </div>
           </el-form-item>
           <el-form-item label="运动强度">
-            <el-slider v-model="form.exerciseIntensity" :min="1" :max="5" :step="1" :marks="{ 1: '轻松', 3: '适中', 5: '极高' }" show-stops />
-            <div class="intensity-readout">{{ intensityLabel(form.exerciseIntensity) }} · {{ form.exerciseIntensity }} / 5</div>
+            <div class="intensity-field">
+              <div class="intensity-slider">
+                <el-slider v-model="form.exerciseIntensity" :min="1" :max="5" :step="1" show-stops />
+                <div class="intensity-scale" aria-hidden="true"><span>轻松</span><span>适中</span><span>极高</span></div>
+              </div>
+              <div class="intensity-readout">当前：{{ intensityLabel(form.exerciseIntensity) }} · {{ form.exerciseIntensity }} / 5</div>
+            </div>
           </el-form-item>
           <el-form-item label="运动时长">
-            <el-input-number v-model="form.exerciseMinutes" :min="0" :max="600" :step="5" controls-position="right" />
-            <span class="form-unit">分钟</span>
+            <div class="field-with-unit">
+              <el-input-number v-model="form.exerciseMinutes" :min="0" :max="600" :step="5" controls-position="right" />
+              <span class="form-unit">分钟</span>
+            </div>
           </el-form-item>
           <el-button type="primary" native-type="submit" :loading="saving" class="save-button">保存记录</el-button>
         </el-form>
