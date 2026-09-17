@@ -163,7 +163,7 @@ function initCharts() {
     color: ['#268a7c', '#e56b4f', '#e6a23c'],
     tooltip: { trigger: 'axis', backgroundColor: '#1f2d2c', borderWidth: 0, textStyle: { color: '#ffffff' } },
     legend: { type: 'scroll', top: 8, left: 12, right: 12, itemWidth: 12, itemGap: 10, textStyle: { color: '#536460', fontSize: 11 } },
-    grid: { left: 42, right: 92, top: 48, bottom: 32 },
+    grid: { left: 42, right: 92, top: 64, bottom: 32 },
     xAxis: { type: 'category', data: dates, boundaryGap: false, axisLine: { lineStyle: { color: '#d9e2df' } }, axisLabel: { color: '#70807c' } },
     yAxis: [
       { type: 'value', name: '睡眠(小时)', min: 0, max: 10, splitLine: { lineStyle: { color: '#edf1ef' } }, axisLabel: { color: '#70807c' }, nameTextStyle: { color: '#70807c' } },
@@ -199,7 +199,7 @@ function initCharts() {
     color: ['#4b7bec', '#52b788', '#aa80e8', '#f4a261'],
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     legend: { type: 'scroll', top: 8, left: 12, right: 12, itemWidth: 12, itemGap: 10, textStyle: { color: '#536460', fontSize: 11 } },
-    grid: { left: 42, right: 42, top: 48, bottom: 32 },
+    grid: { left: 42, right: 42, top: 64, bottom: 32 },
     xAxis: { type: 'category', data: dates, axisLine: { lineStyle: { color: '#d9e2df' } }, axisLabel: { color: '#70807c' } },
     yAxis: { type: 'value', name: '小时', splitLine: { lineStyle: { color: '#edf1ef' } }, axisLabel: { color: '#70807c' }, nameTextStyle: { color: '#70807c' } },
     series: [
@@ -306,22 +306,22 @@ onBeforeUnmount(() => {
       </section>
       <section class="overview" aria-label="今日概览">
         <article class="metric-card sleep">
-          <span class="metric-label">昨夜睡眠</span>
+          <div class="metric-card-top"><span class="metric-label">昨夜睡眠</span><span class="metric-symbol" aria-hidden="true">睡</span></div>
           <strong>{{ today?.sleepHours ?? '--' }}<small v-if="today?.sleepHours != null"> 小时</small></strong>
           <span class="metric-note">评分 {{ today?.sleepScore ?? '--' }} / 100</span>
         </article>
         <article class="metric-card heart">
-          <span class="metric-label">静息心率</span>
+          <div class="metric-card-top"><span class="metric-label">静息心率</span><span class="metric-symbol" aria-hidden="true">心</span></div>
           <strong>{{ today?.restingHeartRate ?? '--' }}<small v-if="today?.restingHeartRate != null"> bpm</small></strong>
           <span class="metric-note">平均 {{ today?.averageHeartRate ?? '--' }}<span v-if="today?.averageHeartRate != null"> bpm</span></span>
         </article>
         <article class="metric-card activity">
-          <span class="metric-label">今日运动</span>
+          <div class="metric-card-top"><span class="metric-label">今日运动</span><span class="metric-symbol" aria-hidden="true">动</span></div>
           <strong>{{ intensityLabel(today?.exerciseIntensity) }}</strong>
           <span class="metric-note">{{ today?.exerciseMinutes ?? '--' }}<span v-if="today?.exerciseMinutes != null"> 分钟</span></span>
         </article>
         <article class="metric-card weight">
-          <span class="metric-label">当前体重</span>
+          <div class="metric-card-top"><span class="metric-label">当前体重</span><span class="metric-symbol" aria-hidden="true">重</span></div>
           <strong>{{ today?.weightKg ?? '--' }}<small v-if="today?.weightKg"> kg</small></strong>
           <span class="metric-note">录入后更新</span>
         </article>
