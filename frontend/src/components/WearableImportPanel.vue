@@ -60,7 +60,7 @@ async function handleFileChange(event) {
       accept=".csv,.json,text/csv,application/json"
       @change="handleFileChange"
     />
-    <el-button :loading="importing" :icon="Upload" plain @click="openFilePicker">选择文件并导入</el-button>
+    <el-button :loading="importing" :icon="Upload" plain @click="openFilePicker">选择文件导入</el-button>
     <el-progress v-if="importing" :percentage="progress" />
     <el-alert v-if="error" type="warning" :title="error" :closable="false" show-icon />
     <div v-if="result" class="import-result">

@@ -15,9 +15,9 @@ const answer = ref(null)
 const loading = ref(false)
 const error = ref('')
 const examples = [
-  '我今天适合进行高强度运动吗？',
-  '最近的睡眠和恢复情况怎么样？',
-  '请根据最近记录给我一个作息建议。'
+  '我今天适合高强度运动吗？',
+  '最近睡眠恢复如何？',
+  '给我一个作息建议。'
 ]
 
 async function ask(preset) {
