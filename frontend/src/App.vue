@@ -25,9 +25,9 @@ const form = reactive({
   exerciseMinutes: 30
 })
 
-const today = computed(() => dashboard.value.records.at(-1) || null)
+const latestRecord = computed(() => dashboard.value.records.at(-1) || null)
 const selectedSleepRecord = computed(() => {
-  return dashboard.value.records.find((item) => item.recordDate === selectedRecordDate.value) || today.value
+  return dashboard.value.records.find((item) => item.recordDate === selectedRecordDate.value) || latestRecord.value
 })
 const sleepAssessment = computed(() => {
   const score = selectedSleepRecord.value?.sleepScore
@@ -55,12 +55,21 @@ const warningType = computed(() => {
   return 'success'
 })
 
+const sourceLabels = {
+  PROVIDER_API: 'API 来源数据',
+  FILE_IMPORT: '文件导入数据',
+  SIMULATED: '演示数据'
+}
+const recordSourceLabel = (record) => {
+  if (!record) return '暂无记录'
+  if (!record.dataSource) return '仅手动记录'
+  return sourceLabels[record.dataSource] || '未知手环来源'
+}
 const sourceLabel = computed(() => {
   const sources = new Set(dashboard.value.records.map((item) => item.dataSource).filter(Boolean))
-  if (sources.has('PROVIDER_API')) return 'API 同步数据'
-  if (sources.has('FILE_IMPORT')) return '手环导入数据'
-  if (sources.has('SIMULATED')) return '手环模拟数据'
-  return '暂无手环数据'
+  if (!sources.size) return '暂无手环数据'
+  if (sources.size > 1) return '混合手环来源'
+  return sourceLabels[[...sources][0]] || '未知手环来源'
 })
 
 const intensityLabel = (value) => {
@@ -90,9 +99,9 @@ function disposeCharts() {
 }
 
 function createRingOption() {
-  const hasRecoveryScore = selectedSleepRecord.value?.sleepScore != null
-  const recoveryScore = hasRecoveryScore ? selectedSleepRecord.value.sleepScore : 0
-  const unrecoveredScore = 100 - recoveryScore
+  const hasSleepScore = selectedSleepRecord.value?.sleepScore != null
+  const sleepScore = hasSleepScore ? selectedSleepRecord.value.sleepScore : 0
+  const remainingScore = 100 - sleepScore
   return {
     tooltip: {
       trigger: 'item',
@@ -100,24 +109,24 @@ function createRingOption() {
       borderWidth: 0,
       textStyle: { color: '#ffffff' },
       formatter: (params) => {
-        if (!hasRecoveryScore) {
-          return '暂无恢复评分'
+        if (!hasSleepScore) {
+          return '暂无睡眠评分'
         }
-        if (params.name === '恢复评分') {
-          return `恢复评分<br/><strong>${recoveryScore}%</strong>`
+        if (params.name === '睡眠评分') {
+          return `睡眠评分<br/><strong>${sleepScore} 分</strong>`
         }
-        return `未恢复<br/><strong>${unrecoveredScore}%</strong>`
+        return `距满分<br/><strong>${remainingScore} 分</strong>`
       }
     },
     title: [
       {
-        text: hasRecoveryScore ? `${recoveryScore}` : '--',
+        text: hasSleepScore ? `${sleepScore}` : '--',
         left: 'center',
         top: '34%',
         textStyle: { color: '#20312e', fontSize: 30, fontWeight: 700 }
       },
       {
-        text: '恢复评分',
+        text: '睡眠评分',
         left: 'center',
         top: '56%',
         textStyle: { color: '#71817d', fontSize: 12, fontWeight: 500 }
@@ -141,8 +150,8 @@ function createRingOption() {
         }
       },
       data: [
-        { value: recoveryScore, name: '恢复评分', itemStyle: { color: '#268a7c', borderRadius: 8 } },
-        { value: unrecoveredScore, name: '未恢复', itemStyle: { color: '#f5f7f6', borderColor: '#dce6e2', borderWidth: 1, borderRadius: 8 } }
+        { value: sleepScore, name: '睡眠评分', itemStyle: { color: '#268a7c', borderRadius: 8 } },
+        { value: remainingScore, name: '距满分', itemStyle: { color: '#f5f7f6', borderColor: '#dce6e2', borderWidth: 1, borderRadius: 8 } }
       ]
     }]
   }
@@ -241,7 +250,7 @@ async function submitLog() {
   saving.value = true
   try {
     await saveHealthLog({ ...form, recordDate: toApiDate(form.recordDate) })
-    ElMessage.success('当天健康记录已保存')
+    ElMessage.success('所选日期的手动记录已保存')
     await loadDashboard()
   } catch {
     ElMessage.error('保存失败，请检查录入内容。')
@@ -254,7 +263,7 @@ async function regenerate() {
   regenerating.value = true
   try {
     await regenerateWearableData()
-    ElMessage.success('已生成新的 14 天手环数据')
+    ElMessage.success('已刷新演示数据，保留文件导入与 API 来源记录')
     await loadDashboard()
   } catch {
     ElMessage.error('模拟数据生成失败。')
@@ -292,7 +301,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="topbar-actions">
         <span><Calendar /> 最近 14 天</span>
-        <el-button :loading="regenerating" :icon="Refresh" plain @click="regenerate">重新模拟</el-button>
+        <el-button :loading="regenerating" :icon="Refresh" plain @click="regenerate">刷新演示数据</el-button>
       </div>
     </header>
 
@@ -300,38 +309,38 @@ onBeforeUnmount(() => {
       <section class="section-heading overview-heading" aria-label="概览说明">
         <div>
           <p class="eyebrow">健康总览</p>
-          <h2>先看今天的状态，再决定下一步</h2>
+          <h2>最近记录概览</h2>
         </div>
-        <span class="section-context">最近记录 {{ formatLongDate(today?.recordDate) }} · {{ sourceLabel }}</span>
+        <span class="section-context">记录日期 {{ formatLongDate(latestRecord?.recordDate) }} · {{ recordSourceLabel(latestRecord) }}</span>
       </section>
-      <section class="overview" aria-label="今日概览">
+      <section class="overview" aria-label="最近记录概览">
         <article class="metric-card sleep">
-          <div class="metric-card-top"><span class="metric-label">昨夜睡眠</span><span class="metric-symbol" aria-hidden="true">睡</span></div>
-          <strong>{{ today?.sleepHours ?? '--' }}<small v-if="today?.sleepHours != null"> 小时</small></strong>
-          <span class="metric-note">评分 {{ today?.sleepScore ?? '--' }} / 100</span>
+          <div class="metric-card-top"><span class="metric-label">记录睡眠</span><span class="metric-symbol" aria-hidden="true">睡</span></div>
+          <strong>{{ latestRecord?.sleepHours ?? '--' }}<small v-if="latestRecord?.sleepHours != null"> 小时</small></strong>
+          <span class="metric-note">睡眠评分 {{ latestRecord?.sleepScore ?? '--' }} / 100 分</span>
         </article>
         <article class="metric-card heart">
           <div class="metric-card-top"><span class="metric-label">静息心率</span><span class="metric-symbol" aria-hidden="true">心</span></div>
-          <strong>{{ today?.restingHeartRate ?? '--' }}<small v-if="today?.restingHeartRate != null"> bpm</small></strong>
-          <span class="metric-note">平均 {{ today?.averageHeartRate ?? '--' }}<span v-if="today?.averageHeartRate != null"> bpm</span></span>
+          <strong>{{ latestRecord?.restingHeartRate ?? '--' }}<small v-if="latestRecord?.restingHeartRate != null"> bpm</small></strong>
+          <span class="metric-note">平均 {{ latestRecord?.averageHeartRate ?? '--' }}<span v-if="latestRecord?.averageHeartRate != null"> bpm</span></span>
         </article>
         <article class="metric-card activity">
-          <div class="metric-card-top"><span class="metric-label">今日运动</span><span class="metric-symbol" aria-hidden="true">动</span></div>
-          <strong>{{ intensityLabel(today?.exerciseIntensity) }}</strong>
-          <span class="metric-note">{{ today?.exerciseMinutes ?? '--' }}<span v-if="today?.exerciseMinutes != null"> 分钟</span></span>
+          <div class="metric-card-top"><span class="metric-label">手动运动</span><span class="metric-symbol" aria-hidden="true">动</span></div>
+          <strong>{{ intensityLabel(latestRecord?.exerciseIntensity) }}</strong>
+          <span class="metric-note">{{ latestRecord?.exerciseMinutes ?? '--' }}<span v-if="latestRecord?.exerciseMinutes != null"> 分钟</span></span>
         </article>
         <article class="metric-card weight">
-          <div class="metric-card-top"><span class="metric-label">当前体重</span><span class="metric-symbol" aria-hidden="true">重</span></div>
-          <strong>{{ today?.weightKg ?? '--' }}<small v-if="today?.weightKg"> kg</small></strong>
-          <span class="metric-note">录入后更新</span>
+          <div class="metric-card-top"><span class="metric-label">手动体重</span><span class="metric-symbol" aria-hidden="true">重</span></div>
+          <strong>{{ latestRecord?.weightKg ?? '--' }}<small v-if="latestRecord?.weightKg != null"> kg</small></strong>
+          <span class="metric-note">来自该日期的手动记录</span>
         </article>
       </section>
 
       <section class="entry-panel entry-strip">
         <div class="entry-strip-title">
           <p class="eyebrow">每日记录</p>
-          <h2>录入今天的体重与运动</h2>
-          <p class="entry-strip-note">保存后自动更新趋势、恢复评分与风险建议</p>
+          <h2>按日期录入体重与运动</h2>
+          <p class="entry-strip-note">保存手动记录后刷新看板与规则提醒</p>
         </div>
         <el-form class="quick-entry-form" label-position="top" @submit.prevent="submitLog">
           <el-form-item label="日期">
@@ -343,7 +352,7 @@ onBeforeUnmount(() => {
               <span class="form-unit">kg</span>
             </div>
           </el-form-item>
-          <el-form-item label="运动强度">
+          <el-form-item label="手动运动强度">
             <div class="intensity-field">
               <div class="intensity-slider">
                 <el-slider v-model="form.exerciseIntensity" :min="1" :max="5" :step="1" show-stops />
@@ -352,7 +361,7 @@ onBeforeUnmount(() => {
               <div class="intensity-readout">当前：{{ intensityLabel(form.exerciseIntensity) }} · {{ form.exerciseIntensity }} / 5</div>
             </div>
           </el-form-item>
-          <el-form-item label="运动时长">
+          <el-form-item label="手动运动时长">
             <div class="field-with-unit">
               <el-input-number v-model="form.exerciseMinutes" :min="0" :max="600" :step="5" controls-position="right" />
               <span class="form-unit">分钟</span>
@@ -376,7 +385,7 @@ onBeforeUnmount(() => {
           <div class="section-heading compact-heading">
             <div>
               <p class="eyebrow">细节追踪</p>
-              <h2>深睡、运动时长与睡眠评分</h2>
+              <h2>睡眠阶段与清醒时长</h2>
             </div>
           </div>
           <div ref="detailChartRef" class="chart chart-secondary"></div>
@@ -397,7 +406,7 @@ onBeforeUnmount(() => {
           <section v-if="selectedSleepRecord" class="sleep-score-summary">
             <div class="selected-score" :class="sleepAssessment.tone">
               <p class="eyebrow">{{ formatLongDate(selectedSleepRecord.recordDate) }} 睡眠评分</p>
-              <div><strong>{{ selectedSleepRecord.sleepScore ?? '--' }}</strong><span v-if="selectedSleepRecord.sleepScore != null">/ 100</span></div>
+              <div><strong>{{ selectedSleepRecord.sleepScore ?? '--' }}</strong><span v-if="selectedSleepRecord.sleepScore != null">/ 100 分</span></div>
               <p class="score-state">{{ sleepAssessment.level }}</p>
             </div>
             <dl class="sleep-stage-list">
@@ -412,11 +421,12 @@ onBeforeUnmount(() => {
           <section class="sleep-score-guide">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">评分细则</p>
-                <h2>睡眠评分与健康建议</h2>
+                <p class="eyebrow">应用参考说明</p>
+                <h2>睡眠评分分段参考</h2>
               </div>
               <span class="score-guide-note">当前：{{ sleepAssessment.range }}</span>
             </div>
+            <p class="panel-description">评分来自设备或演示数据；以下分段为应用参考说明。</p>
             <div class="score-rule-list">
               <div class="score-rule poor"><strong>0-49</strong><span>优先恢复</span></div>
               <div class="score-rule caution"><strong>50-59</strong><span>需要改善</span></div>
@@ -432,26 +442,29 @@ onBeforeUnmount(() => {
             <div class="panel-title">
               <div>
                 <p class="eyebrow">{{ formatLongDate(selectedSleepRecord?.recordDate) }} 状态</p>
-                <h2>恢复评分</h2>
+                <h2>睡眠评分</h2>
               </div>
-              <span class="ring-score-label">/ 100</span>
+              <span class="ring-score-label">/ 100 分</span>
             </div>
             <div ref="ringChartRef" class="ring-chart"></div>
             <div class="ring-meta">
+              <span>来源 {{ recordSourceLabel(selectedSleepRecord) }}</span>
               <span>睡眠 {{ displayValue(selectedSleepRecord?.sleepHours, ' 小时') }}</span>
               <span>清醒 {{ displayValue(selectedSleepRecord?.awakeCount, ' 次') }} / {{ displayValue(selectedSleepRecord?.awakeMinutes, ' 分钟') }}</span>
               <span>静息 {{ displayValue(selectedSleepRecord?.restingHeartRate, ' bpm') }}</span>
+              <span>设备活动 {{ displayValue(selectedSleepRecord?.activeMinutes, ' 分钟') }}</span>
             </div>
           </section>
 
           <section class="warning-panel" :class="`warning-${dashboard.warning?.level?.toLowerCase()}`">
             <div class="warning-icon"><WarningFilled /></div>
             <div>
-              <p class="eyebrow">健康建议</p>
+              <p class="eyebrow">规则提醒</p>
               <h2>{{ dashboard.warning?.title ?? '正在分析' }}</h2>
             </div>
             <el-alert v-if="dashboard.warning" :title="dashboard.warning.message" :type="warningType" :closable="false" show-icon />
             <p v-if="dashboard.warning" class="suggestion">{{ dashboard.warning.suggestion }}</p>
+            <p class="panel-description">依据最近 14 天记录生成，具体日期见提醒内容。</p>
           </section>
         </aside>
       </section>
