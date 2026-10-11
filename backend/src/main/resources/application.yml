@@ -39,3 +39,7 @@ server:
     basedir: ${user.dir}/.runtime/tomcat
   servlet:
     context-path: /api
+
+logging:
+  level:
+    org.springframework.ai.openai.OpenAiChatModel: ERROR

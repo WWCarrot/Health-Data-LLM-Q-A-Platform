@@ -55,6 +55,8 @@ npm install --cache ..\.npm-cache
 
 AI Key 只在后端使用，不使用 `VITE_` 前端变量，也不会写入数据库或日志。AI 只提供睡眠、运动和恢复相关的生活方式建议，不能替代医生诊断。
 
+后端通过 Spring AI `1.0.9` 的 `spring-ai-openai` 模块发送同步请求，继续使用项目原有的 `health.ai.*` 配置，不启用流式输出、工具调用、会话记忆或自动重试。Spring AI 依赖会沿用 `backend/.mvn/maven.config`，缓存到项目内 `.m2/maven-repository`。
+
 ## 手环文件导入
 
 页面中的“导入手环文件”支持 CSV 和 JSON：
@@ -94,3 +96,5 @@ npm run build
 ```
 
 如果 Maven 缓存中缺少依赖，确认下载时请确保 Maven 使用项目内的 `.m2/maven-repository`，不要改回用户目录下的默认缓存。
+
+AI 模型客户端的异常测试使用本地合成 HTTP 服务，不需要真实 API Key。真实模型联调需要在 `backend/config/application-local.yml` 中配置 Key，并且不会把 Key 放入前端或日志。
