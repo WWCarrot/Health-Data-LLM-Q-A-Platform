@@ -6,7 +6,7 @@
 
 HTTP 示例是请求格式说明，可以结合浏览器 Network 面板阅读，不是直接粘贴到 PowerShell 的命令。`{{today}}` 表示练习当天，`{{yesterday}}` 表示前一天，执行时替换为真实 `yyyy-MM-dd` 日期。后端不会识别这些占位符；固定旧日期会使导入成功的记录落在看板查询范围外。
 
-写入练习会改变 `data/health-manager.db`，包括同日记录的更新。使用合成数据在专门用于练习的数据库上操作；已保存日常健康数据时，先阅读示例、只读查询或运行现有单元测试。第三批将提供自动隔离的 HTTP—SQLite 测试。当前自定义数据源固定定位该数据库，仅设置 `spring.datasource.url` 不能保证隔离。
+页面上的写入练习会改变 `data/health-manager.db`，包括同日记录的更新。使用合成数据在专门用于练习的数据库上操作；已保存日常健康数据时，先阅读示例、只读查询或运行第 6 节的隔离接口测试。生产代码的自定义数据源固定定位日常数据库，仅设置 `spring.datasource.url` 不能保证隔离；本项目的接口测试使用独立应用配置，明确排除该数据源和启动初始化器。
 
 先认识这几个对象：
 
@@ -40,7 +40,7 @@ Content-Type: application/json
 }
 ```
 
-正常响应为 `204 No Content`，没有 JSON 正文。随后页面调用 `GET /api/dashboard?days=14` 获取更新后的记录。
+正常响应为 `204 No Content`，没有 JSON 正文。随后页面按顶部当前选择的天数调用看板 GET；默认是 `GET /api/dashboard?days=14`。
 
 ### 观察点
 
@@ -48,13 +48,13 @@ Content-Type: application/json
 - `ManualHealthLogRequest` 的 `@NotNull`、范围注解由 Controller 的 `@Valid` 触发。体重为 25～300 kg，强度为 1～5，时长为 0～600 分钟。
 - 在 Service 的 `findByRecordDate` 后设断点，看 `log` 是已存在的实体还是新对象。同一天再次保存会更新。
 - `@Transactional` 管理事务边界。`save` 不等于已经提交完成；数据库写入可能在 flush 或事务提交时发生。
-- 页面“最近记录”取查询结果最后一个日期；补录较早日期不会让它变成最新日期。该日详情可通过看板响应核对。
+- 页面“最近记录”取查询结果最后一个日期；补录较早日期不会让它变成最新日期。在每日明细中找到并点击该日期，可核对其字段和睡眠卡片。
 
 ### 一个练习与验证
 
 在练习当天保存 `65.5`，再保存 `66.0`。预期看板 `records` 中该日期只有一项，`weightKg` 为 `66.0`；其他日期不应被这个操作改动。再将 HTTP 示例的强度改为 `6`（页面控件本身限制为 1～5），应得到 `400`、`VALIDATION_ERROR`，而不是成功写入。
 
-用看板 GET 响应核对实际结果。现有 [HealthDashboardServiceTest.manualOnlyDateIsStillDisplayed](../backend/src/test/java/com/healthmanager/service/HealthDashboardServiceTest.java) 验证仅手动记录日期可展示；它使用 Mock Repository，不证明上述真实 HTTP 保存和 SQLite 提交已被自动测试覆盖。
+用看板 GET 响应和每日明细核对实际结果。[HealthDashboardServiceTest.manualOnlyDateIsStillDisplayed](../backend/src/test/java/com/healthmanager/service/HealthDashboardServiceTest.java) 使用 Mock Repository 验证业务逻辑；[HealthApiIntegrationTest](../backend/src/test/java/com/healthmanager/integration/HealthApiIntegrationTest.java) 的 `manualOnlyDateAndWearableDateFormASortedUnionAndManualSaveIsAnUpdate` 验证真实 HTTP 保存、SQLite 更新与看板查询，`realControllerValidationAndAiNotConfiguredKeepPublicErrorContracts` 验证参数校验失败不会写入。
 
 ## 2. 看板：查询、日期并集和缺失值
 
@@ -75,12 +75,14 @@ GET /api/dashboard?days=14 HTTP/1.1
 - `toDashboardItem` 把设备睡眠、心率、活动指标与手动体重、运动指标组合为同一日期的响应对象，不会将设备活动分钟赋给手动运动时长。
 - 缺失字段在响应中可能被省略，因为 Jackson 配置了 `non_null`；前端 `?? '--'` 仍展示缺失值。真正的 `0` 应显示为 `0`。
 - 概览展示最近记录；睡眠卡片和圆环展示当前选择的记录。查询范围内有多种手环来源时显示“混合手环来源”，选中记录的来源单独显示。
+- 顶部的 `days` 是想查询的天数，`dashboardDays` 是最近一次成功查询的天数。`loadDashboard` 成功后才更新后者；请求编号防止较早发出的响应覆盖新结果。查询失败时保留原数据及范围并提供重试，不允许基于未成功的新范围发起 AI 咨询。
+- [DailyRecordTable](../frontend/src/components/DailyRecordTable.vue) 直接展示 `records`，没有额外业务查询或重算指标。点击一行发出 `select` 事件，由 `App.vue` 更新 `selectedRecordDate`；缺失值与来源标签由 [healthDisplay.js](../frontend/src/utils/healthDisplay.js) 统一展示。
 
 ### 一个练习与验证
 
-将请求改为 `GET /api/dashboard?days=7`，比较 14 天查询。预期返回的日期都在最近 7 天内，且长范围没有记录时两次结果也可能相同。第一批页面仍固定 14 天，接口实验不会自动改变页面范围。
+在顶部切换 7 天和 30 天，比较 Network 中的 GET 请求和表格日期。预期返回的日期都在相应范围内；范围内没有更多记录时，两次结果也可能相同。点击一个不是最新日期的明细行，确认睡眠卡片日期跟着改变，但“最近记录”仍取最新日期。
 
-在 `backend` 目录运行 `mvn -o -Dtest=HealthDashboardServiceTest test`。重点阅读 `dashboardUsesUnionOfWearableAndManualDates` 和 `manualOnlyDateIsStillDisplayed` 的输入日期、返回顺序及空字段断言。这些是合成数据的业务测试。
+在 `backend` 目录运行 `mvn -o -Dtest=HealthDashboardServiceTest test`，阅读日期并集测试。再阅读隔离接口测试的 `historicalImportAppearsOnlyWhenRequestedDaysIncludeItsDate`：导入 20 天前的合成数据，7/14 天查不到，30/90 天可查到；这验证了“已保存但当前范围不可见”，不是导入丢失。
 
 ## 3. 手环导入：解析、校验和按日期更新
 
@@ -124,11 +126,21 @@ boundary 由浏览器生成，不需要手动填写。JSON 也走同一个上传
 - `WearableDailyRecord.update` 会覆盖整条手环记录。后一次仅提交步数时，原睡眠指标会变为空；独立表中的手动记录不变。
 - 接口 `200` 可能带所有行的校验错误而没有写入；上传进度 100% 只表示传输完成，处理结果要看响应计数与错误列表。
 
+页面 `WearableImportPanel.importSummary` 按既有返回字段解释结果，不改变导入规则：
+
+| 页面状态 | 判断依据 | 应做的核对 |
+| --- | --- | --- |
+| 导入成功 | `imported + updated > 0`，且无跳过/行错误 | 检查可能存在的未知字段或重复日期警告 |
+| 部分导入成功 | 已写入至少一个日期，同时有跳过/行错误 | 到错误行修改日期、数字或单位，再决定是否重导 |
+| 没有记录写入 | `imported + updated = 0` | 区分全部无效与被更高优先级来源跳过 |
+
+结构错误等非成功 HTTP 响应单独显示“导入失败”，不会伪装成上述成功状态。只有确实写入日期后，组件才通知页面刷新看板。导入区可下载标准模板；模板日期固定，须按练习日期修改。大于 10 MB 的文件在前端直接拒绝，后端仍保留自己的校验。
+
 ### 一个练习与验证
 
 在练习日期导入上例，之后只导入同日 `recordDate,steps`，把步数改为 `9000`。预期第二次 `updated = 1`，看板该日 `steps = 9000`，睡眠时长和睡眠评分缺失；手动体重和运动时长保留。此练习专门观察现有覆盖规则，应在合成数据上进行。
 
-看板响应可以核对所有字段，第一批页面展示设备活动分钟但尚无每日明细表。运行 `mvn -o -Dtest=WearableImportServiceTest test`，阅读 `importsUtf8BomCsvWithChineseHeadersAndSkipsInvalidRows`、`importsJsonRecordsAndRepeatedImportIsIdempotentUpdate`。现有测试用内存 Map 模拟 Repository，真实 multipart、SQLite 和事务组合尚待第三批验证。
+在每日明细中核对 `9000`、睡眠列的 `--` 和保留的手动指标；横向滚动可查看阶段睡眠、心率、步数、活动分钟等现有响应字段。先运行 `mvn -o -Dtest=WearableImportServiceTest test` 理解解析单元测试，再运行第 6 节的接口测试。重点读 `uploadsChineseBomCsvCommitsValidRowAndDisplaysItOnDashboard` 和 `repeatedJsonImportUpdatesOneDateClearsOmittedMetricsAndPreservesManualRecord`，它们用真实 multipart 与隔离 SQLite 验证上述行为。
 
 ## 4. 规则提醒：把条件转换成可验证结果
 
@@ -155,6 +167,7 @@ GET /api/dashboard?days=14 HTTP/1.1
 - 先找整个范围的 HIGH，再找 MEDIUM；最新一天正常不代表范围内不会有较早的 HIGH。提醒依据日期看响应 `message`。
 - 前端 `App.vue.sleepAssessment` 按评分进行分段展示，与后端规则提醒是两套现有逻辑；它们都不是模型调用。
 - 圆环来自记录的 `sleepScore`，`100 - sleepScore` 只表示距满分差值，不能解释为身体“未恢复百分比”。
+- 提醒区域标注的是最近一次成功查询的天数。切换范围可能让旧的 HIGH 记录被排除，从而改变提醒；这是现有后端在不同数据范围上执行同一规则，不是修改阈值。
 
 ### 一个练习与验证
 
@@ -192,6 +205,7 @@ Content-Type: application/json
 - `AiProviderClient` 是业务与供应商实现之间的边界。Service 负责健康数据和提示词，客户端负责模型协议、超时与错误映射。
 - 配置来自后端 `health.ai.*`。Key 放在被 Git 忽略的本地配置，不进入前端、数据库或教学示例。
 - 请求 14 天，响应可能只有 3 条记录；`dataStartDate`、`dataEndDate` 是实际记录范围，`recordCount` 是实际数量。
+- AI 区域跟随看板最近一次成功查询的天数。`ask` 在提交时保存 `requestDays`，返回后用 `answerDays` 标明本次范围；等待回答时切换看板，不会把旧回答标成新范围。查询加载中或失败时暂不能咨询。
 - 咨询是单轮且不保存问答历史；规则提醒随健康上下文一起发送，提示词约束不等于对每次真实回答的可靠性证明。
 
 当前公开错误示例：
@@ -215,9 +229,9 @@ Content-Type: application/json
 
 ### 代码路线与请求目标
 
-先读测试的准备数据，再读实际方法调用，最后读断言。JUnit 运行测试；AssertJ 核对结果；Mockito 模拟依赖。现有 [后端测试目录](../backend/src/test/java/com/healthmanager/service) 中的 Service 测试直接构造对象，不会启动完整 Spring 应用。
+先读测试的准备数据，再读实际方法调用，最后读断言。JUnit 运行测试；AssertJ 核对结果；Mockito 模拟依赖。[Service 测试目录](../backend/src/test/java/com/healthmanager/service) 主要直接构造对象；[HealthApiIntegrationTest](../backend/src/test/java/com/healthmanager/integration/HealthApiIntegrationTest.java) 则启动随机本地 HTTP 端口，通过真实 Controller、Service 和 JPA 访问临时 SQLite。
 
-一个接口验证目标仍然是：
+其中一个已覆盖的接口验证目标是：
 
 ```http
 POST /api/health-logs HTTP/1.1
@@ -242,24 +256,42 @@ Content-Type: application/json
 | `WearableSimulationServiceTest` | 模拟更新保护真实来源、启动演示判断 | 完整应用启动与真实 SQLite |
 | `AiConsultationServiceTest` | 配置检查、健康上下文、失败不冒充成功 | 真实供应商响应 |
 | `OpenAiCompatibleClientTest` | Spring AI 请求及本地 HTTP 正常/异常响应 | 真实供应商账户、网络和模型表现 |
+| `HealthApiIntegrationTest` | HTTP 校验/上传、SQLite 写入/更新/回滚、看板与查询范围、来源优先级、临时文件清理 | 浏览器实际操作、真实品牌文件格式、真实模型回答 |
 
-第三批需验证 `HTTP 上传 → 实际 Service → SQLite → 看板查询`，并验证同日更新、结构错误不写入等场景。[SqliteDataSourceConfig.dataSource](../backend/src/main/java/com/healthmanager/config/SqliteDataSourceConfig.java) 自定义了数据库路径；测试必须正确替换或排除它，并处理启动演示数据的影响，不能只修改一个标准 JDBC 属性就认为已隔离。临时数据库放在项目内，断言实际数据源路径；不得初始化 `data/health-manager.db`。
+### 隔离测试为什么不会初始化日常数据库
+
+[SqliteDataSourceConfig.dataSource](../backend/src/main/java/com/healthmanager/config/SqliteDataSourceConfig.java) 自定义了生产数据库路径。接口测试不是简单地覆盖 `spring.datasource.url`，而是采取以下措施：
+
+1. `@SpringBootTest(classes = IsolatedApplication.class)` 使用单独的测试应用，只导入需要验证的 Controller、异常处理和 Service，不扫描生产配置；测试断言 `SqliteDataSourceConfig`、`BootstrapConfig` 均未加载，且只有一个 DataSource。
+2. `spring.config.location` 仅加载 [application-integration-test.yml](../backend/src/test/resources/application-integration-test.yml)，不导入 `application-local.yml`。AI 显式关闭且 Key 为空，随机端口绑定本地地址。
+3. `IsolatedApplication.dataSource` 建立项目内唯一临时 SQLite，断言 JDBC URL 指向 `backend/target/integration-tests/health-api-*/isolated.db`，不是日常数据库。`create-drop` 仅作用于该测试数据库。
+4. 上传、Tomcat 和 SQLite 本地库解压目录都位于同一测试目录；测试结束清理 JPA 表，构建目录可能保留少量测试产物，不冒充完全零文件。
+5. 每个用例先清空隔离表，使用相对当天日期的合成记录。模拟数据接口可以测试，但生产启动初始化器不会自动写演示数据。
+
+链路为 `本地 HTTP → 实际 Controller/Service → JPA → 临时 SQLite → 看板 GET → 断言`。13 个用例包含重复覆盖、日期并集、范围查询、零有效行、结构错误、来源优先级、模拟数据保护、参数校验和上传临时文件清理。`standardLearningTemplatesContainImportableSyntheticRecords` 读取真实模板文件，将示例日期改为当天后上传，验证 CSV 新增、同日 JSON 更新以及看板指标。`databaseFailureRollsBackAllRowsAndReturnsSanitizedError` 仅在临时库添加测试触发器，让第二条记录写入失败；断言第一条也回滚，并且客户端只收到统一错误，不含 SQLite 内部异常。
 
 ### 一个练习与验证
 
-打开 [WearableImportServiceTest.importsJsonRecordsAndRepeatedImportIsIdempotentUpdate](../backend/src/test/java/com/healthmanager/service/WearableImportServiceTest.java)，给测试中的步数换一个合成数值，并同步修改对实际保存值的断言，然后运行该测试类。解释 `stored` Map 为什么能验证业务更新、为什么不能证明 SQLite 提交。完成后用 Git diff 检查练习改动，保留有效断言。
+打开 `HealthApiIntegrationTest.uploadsChineseBomCsvCommitsValidRowAndDisplaysItOnDashboard`，把有效行的步数 `8000` 改为另一合成数值，同步修改 JDBC 和看板断言，然后只运行该方法。解释两个断言分别证明什么，以及为什么替换 `spring.datasource.url` 不足以隔离当前生产数据源。完成后用 Git diff 检查练习改动，保留有效断言；也可不修改代码，先逐项预测现有断言。
 
-在 `backend` 目录按需要运行一个类：
+在 `backend` 目录按需要运行一个方法或一个类：
 
 ```powershell
-mvn -o -Dtest=WearableImportServiceTest test
+mvn -o "-Dtest=HealthApiIntegrationTest#uploadsChineseBomCsvCommitsValidRowAndDisplaysItOnDashboard" test
+mvn -o "-Dtest=HealthApiIntegrationTest" test
 ```
 
 `-o` 使用项目内已有依赖；缺少依赖时先说明并确认下载。前端改动在 `frontend` 目录运行 `npm run build`。构建通过证明代码能编译打包，不等于浏览器布局、真实上传和真实 AI 都已验证。
 
-## 本轮范围与后续学习
+## 分批交付与验证边界
 
-第一批提供上述文档、日期和评分含义修正、来源展示及手动/设备运动字段说明。接口、健康规则和数据存储方式保持原契约。第二批再增加每日明细、查询天数联动、导入结果状态；第三批补 HTTP—SQLite 隔离测试。
+| 批次 | 改动原因与对应学习点 | 验证结果 | 未验证部分 |
+| --- | --- | --- | --- |
+| 第一批 | 学会从页面追踪到实际方法，避免把最近日期、睡眠评分和设备活动误解为今天、恢复百分比或手动运动 | 文档与展示逻辑核对，前端构建通过 | 真实设备指标的含义与评分可比性 |
+| 第二批 | 明细让数据变化可观察；范围选择展示请求参数联动；导入状态体现 HTTP 成功不等于写入成功 | 前端构建通过；范围竞态、AI 提交范围、明细和导入状态使用合成数据检查；CSV/JSON 模板下载返回 200 | 浏览器视觉验收、真实品牌文件 |
+| 第三批 | 区分 Mock 业务测试和真实 HTTP/数据库测试，理解隔离、校验与事务提交/回滚 | 新增 13 项接口测试通过；原有 22 项回归测试通过，合计 35 项；日常数据库文件与测试前一致 | 真实供应商网络、额度、模型回答 |
+
+接口、健康规则、依赖版本和生产数据源保持原契约。本轮未使用真实健康数据测试、未调用真实模型，也没有新增依赖。构建通过不等于浏览器视觉或真实模型验证完成。
 
 尚待单独决定的业务问题：睡眠各阶段的一致性校验、时区名称校验、再次导入是否改为仅补充非空字段、不同设备评分是否可比，以及范围提醒和前端分段参考是否统一。本轮仅描述现状，不增设这些规则。
 

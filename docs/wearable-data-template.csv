@@ -1,1 +1,2 @@
 recordDate,sourceDevice,sourceRecordId,timezone,sleepHours,deepSleepHours,lightSleepHours,remSleepHours,awakeMinutes,awakeCount,sleepScore,restingHeartRate,averageHeartRate,maximumHeartRate,steps,activeMinutes,caloriesKcal
+2026-10-11,LearningBand,learning-001,Asia/Shanghai,7.5,1.5,4.5,1.5,15,1,82,58,72,120,8000,42,350

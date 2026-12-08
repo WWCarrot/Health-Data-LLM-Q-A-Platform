@@ -1,0 +1,33 @@
+# Explicitly selected by HealthApiIntegrationTest: do not import local secrets.
+spring:
+  application:
+    name: health-manager-integration-test
+  jpa:
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    show-sql: false
+  jackson:
+    default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+server:
+  address: 127.0.0.1
+  port: 0
+  servlet:
+    context-path: /api
+health:
+  demo:
+    enabled: true
+  ai:
+    enabled: false
+    api-key: ""
+    base-url: ""
+    model: ""
+logging:
+  level:
+    root: WARN
+    org.springframework.ai.openai.OpenAiChatModel: ERROR

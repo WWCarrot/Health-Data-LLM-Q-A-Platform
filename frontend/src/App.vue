@@ -6,11 +6,18 @@ import { ElMessage } from 'element-plus'
 import { getDashboard, regenerateWearableData, saveHealthLog } from './api'
 import AiConsultantPanel from './components/AiConsultantPanel.vue'
 import WearableImportPanel from './components/WearableImportPanel.vue'
+import DailyRecordTable from './components/DailyRecordTable.vue'
+import { sourceLabels, recordSourceLabel, intensityLabel, displayValue } from './utils/healthDisplay'
 
 const dashboard = ref({ records: [], warning: null })
 const loading = ref(false)
 const saving = ref(false)
 const regenerating = ref(false)
+const days = ref(14)
+const dashboardDays = ref(14)
+const dashboardError = ref('')
+const dayOptions = [7, 14, 30, 90]
+let dashboardRequestId = 0
 const trendChartRef = ref()
 const detailChartRef = ref()
 const ringChartRef = ref()
@@ -55,29 +62,12 @@ const warningType = computed(() => {
   return 'success'
 })
 
-const sourceLabels = {
-  PROVIDER_API: 'API 来源数据',
-  FILE_IMPORT: '文件导入数据',
-  SIMULATED: '演示数据'
-}
-const recordSourceLabel = (record) => {
-  if (!record) return '暂无记录'
-  if (!record.dataSource) return '仅手动记录'
-  return sourceLabels[record.dataSource] || '未知手环来源'
-}
 const sourceLabel = computed(() => {
   const sources = new Set(dashboard.value.records.map((item) => item.dataSource).filter(Boolean))
   if (!sources.size) return '暂无手环数据'
   if (sources.size > 1) return '混合手环来源'
   return sourceLabels[[...sources][0]] || '未知手环来源'
 })
-
-const intensityLabel = (value) => {
-  const labels = ['', '轻松', '轻度', '适中', '高强度', '极高']
-  return value ? labels[value] : '未录入'
-}
-
-const displayValue = (value, suffix = '') => value == null ? '--' : `${value}${suffix}`
 
 const formatDate = (date) => {
   const parsed = typeof date === 'string' ? new Date(`${date}T00:00:00`) : date
@@ -231,18 +221,27 @@ function initCharts() {
 }
 
 async function loadDashboard() {
+  const requestId = ++dashboardRequestId
+  const requestDays = days.value
   loading.value = true
+  dashboardError.value = ''
   try {
-    dashboard.value = await getDashboard()
+    const response = await getDashboard(requestDays)
+    if (requestId !== dashboardRequestId) return
+    dashboard.value = response
+    dashboardDays.value = requestDays
     if (!dashboard.value.records.some((item) => item.recordDate === selectedRecordDate.value)) {
       selectedRecordDate.value = dashboard.value.records.at(-1)?.recordDate ?? ''
     }
     await nextTick()
+    if (requestId !== dashboardRequestId) return
     initCharts()
   } catch {
+    if (requestId !== dashboardRequestId) return
+    dashboardError.value = `查询未完成，当前仍展示最近 ${dashboardDays.value} 天的上次结果。请检查后端后重试。`
     ElMessage.error('无法连接后端服务，请确认服务已启动。')
   } finally {
-    loading.value = false
+    if (requestId === dashboardRequestId) loading.value = false
   }
 }
 
@@ -262,7 +261,7 @@ async function submitLog() {
 async function regenerate() {
   regenerating.value = true
   try {
-    await regenerateWearableData()
+    await regenerateWearableData(dashboardDays.value)
     ElMessage.success('已刷新演示数据，保留文件导入与 API 来源记录')
     await loadDashboard()
   } catch {
@@ -277,6 +276,7 @@ function handleResize() {
 }
 
 watch(selectedRecordDate, () => updateRingChart())
+watch(days, () => loadDashboard())
 
 onMounted(() => {
   loadDashboard()
@@ -300,12 +300,19 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="topbar-actions">
-        <span><Calendar /> 最近 14 天</span>
-        <el-button :loading="regenerating" :icon="Refresh" plain @click="regenerate">刷新演示数据</el-button>
+        <span><Calendar /> 查询范围</span>
+        <el-select v-model="days" class="range-select" aria-label="查询天数" :disabled="loading || regenerating">
+          <el-option v-for="option in dayOptions" :key="option" :label="`最近 ${option} 天`" :value="option" />
+        </el-select>
+        <el-button :loading="regenerating" :disabled="loading || !!dashboardError" :icon="Refresh" plain @click="regenerate">刷新演示数据</el-button>
       </div>
     </header>
 
     <section v-loading="loading" class="content-wrap">
+      <div v-if="dashboardError" class="dashboard-error">
+        <el-alert :title="dashboardError" type="warning" :closable="false" show-icon />
+        <el-button plain @click="loadDashboard">重试查询</el-button>
+      </div>
       <section class="section-heading overview-heading" aria-label="概览说明">
         <div>
           <p class="eyebrow">健康总览</p>
@@ -464,10 +471,17 @@ onBeforeUnmount(() => {
             </div>
             <el-alert v-if="dashboard.warning" :title="dashboard.warning.message" :type="warningType" :closable="false" show-icon />
             <p v-if="dashboard.warning" class="suggestion">{{ dashboard.warning.suggestion }}</p>
-            <p class="panel-description">依据最近 14 天记录生成，具体日期见提醒内容。</p>
+            <p class="panel-description">依据最近 {{ dashboardDays }} 天记录生成，具体日期见提醒内容。</p>
           </section>
         </aside>
       </section>
+
+      <DailyRecordTable
+        :records="dashboard.records"
+        :selected-date="selectedRecordDate"
+        :days="dashboardDays"
+        @select="selectedRecordDate = $event"
+      />
 
       <section class="tools-section" aria-label="智能与数据工具">
         <div class="section-heading tools-heading">
@@ -478,8 +492,8 @@ onBeforeUnmount(() => {
           <span class="section-context">AI 不保存问答历史 · 导入后不长期保存原始文件</span>
         </div>
         <div class="tools-grid">
-          <AiConsultantPanel :days="14" />
-          <WearableImportPanel @imported="loadDashboard" />
+          <AiConsultantPanel :days="dashboardDays" :disabled="loading || !!dashboardError || days !== dashboardDays" />
+          <WearableImportPanel :days="dashboardDays" @imported="loadDashboard" />
         </div>
       </section>
     </section>

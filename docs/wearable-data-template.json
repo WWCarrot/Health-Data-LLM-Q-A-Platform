@@ -1,3 +1,23 @@
 {
-  "records": []
+  "records": [
+    {
+      "recordDate": "2026-10-11",
+      "sourceDevice": "LearningBand",
+      "sourceRecordId": "learning-001",
+      "timezone": "Asia/Shanghai",
+      "sleepHours": 7.5,
+      "deepSleepHours": 1.5,
+      "lightSleepHours": 4.5,
+      "remSleepHours": 1.5,
+      "awakeMinutes": 15,
+      "awakeCount": 1,
+      "sleepScore": 82,
+      "restingHeartRate": 58,
+      "averageHeartRate": 72,
+      "maximumHeartRate": 120,
+      "steps": 8000,
+      "activeMinutes": 42,
+      "caloriesKcal": 350
+    }
+  ]
 }
